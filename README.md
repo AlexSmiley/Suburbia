@@ -47,9 +47,14 @@ npm install
 npm run dev
 ```
 
-The Vite development server proxies API requests to `http://localhost:3001`. To run the original Java API instead, use the Maven wrapper or Maven installation from the repository root:
+The Vite development server proxies API requests to `http://localhost:3001`.
+
+To run the original Java API instead, use the Maven wrapper or Maven installation from the repository root:
 
 ```bash
 ./mvnw spring-boot:run
 ```
+
+Run the Node API tests with `cd node-api && npm test`. `tests/write-access.test.ts` covers the write key and the request limits.
+
 Link: https://suburbia-eta.vercel.app/
