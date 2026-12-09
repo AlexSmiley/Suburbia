@@ -29,6 +29,7 @@ export class PostcodesRepository {
   }
 
   async saveAll(records: PostcodeRecord[]): Promise<PostcodeRecord[]> {
+    // Postcodes are four digits, so the store can never exceed 10,000 keys; upserts replace in place.
     for (const record of records) {
       this.records.set(record.postcode, this.copyRecord(record));
     }

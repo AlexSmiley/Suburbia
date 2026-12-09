@@ -23,6 +23,8 @@ In Vercel Project Settings, set the Framework Preset to **Services** and connect
 
 **No database or environment variables are required by the Node API.** The service loads the bundled postcode JSON files into process memory when it starts. Vercel instances have isolated, temporary memory: writes made through `POST /postcodes` are not shared across instances and may be lost when an instance restarts. The bundled source dataset is reloaded on each new instance.
 
+**Writes:** `POST /postcodes` is disabled on Vercel unless `SUBURBIA_WRITE_KEY` is set in the project's environment variables. Requests must then send the key as `X-Write-Key`; the web client's **Write key** field does this. Local development without the variable accepts writes as before. Each request accepts at most 500 records, 50 names per record and 100 characters per name.
+
 There are no inter-service bindings: the browser calls the public API paths on the shared Vercel origin, and top-level rewrites route those paths to the Node API service.
 
 Run `vercel dev` from the repository root to develop both services together.
