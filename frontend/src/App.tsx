@@ -24,6 +24,7 @@ function App() {
   const [totalCharacters, setTotalCharacters] = useState<number | null>(null);
   const [postcode, setPostcode] = useState("");
   const [suburbNames, setSuburbNames] = useState("");
+  const [writeKey, setWriteKey] = useState(() => sessionStorage.getItem("suburbiaWriteKey") ?? "");
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -82,7 +83,8 @@ function App() {
     setError("");
     setNotice("");
     try {
-      const saved = await suburbiaApi.save([{ postcode, name: names }]);
+      sessionStorage.setItem("suburbiaWriteKey", writeKey);
+      const saved = await suburbiaApi.save([{ postcode, name: names }], writeKey);
       setNotice(`Record submitted. The API returned ${saved.length} postcode records.`);
       setPostcode("");
       setSuburbNames("");
@@ -180,6 +182,7 @@ function App() {
               <label>POSTCODE<input inputMode="numeric" maxLength={4} value={postcode} onChange={(e) => setPostcode(e.target.value.replace(/\D/g, ""))} placeholder="e.g. 2000" /></label>
               <label>SUBURB NAMES<textarea rows={5} value={suburbNames} onChange={(e) => setSuburbNames(e.target.value)} placeholder={"Sydney\nBarangaroo\nDawes Point"} /></label>
               <p className="field-hint">Separate multiple suburb names with a new line, comma or semicolon.</p>
+              <label>WRITE KEY<input type="password" autoComplete="off" value={writeKey} onChange={(e) => setWriteKey(e.target.value.trim())} placeholder="Only needed when the API sets SUBURBIA_WRITE_KEY" /></label>
               <button className="primary-button" disabled={loading} type="submit">{loading ? "Submitting…" : "Submit to API"} <span>↗</span></button>
             </form>
           </>}

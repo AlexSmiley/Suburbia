@@ -34,10 +34,11 @@ export const suburbiaApi = {
   byPostcodeRange(from: string, to: string) {
     return request<unknown>(`/${encodeURIComponent(from)}/${encodeURIComponent(to)}`);
   },
-  save(records: PostcodeRecord[]) {
+  save(records: PostcodeRecord[], writeKey = "") {
     return request<PostcodeRecord[]>("/postcodes", {
       method: "POST",
-      body: JSON.stringify(records)
+      body: JSON.stringify(records),
+      headers: writeKey ? { "X-Write-Key": writeKey } : undefined
     });
   }
 };
