@@ -23,6 +23,6 @@ export function loadStateData(): StateData {
     SA: sa as PostcodeRecord[],
     TAS: tas as PostcodeRecord[],
     VIC: vic as PostcodeRecord[],
-    WA: wa as PostcodeRecord[]
+    WA: wa as PostcodeRecord[],
   };
 }

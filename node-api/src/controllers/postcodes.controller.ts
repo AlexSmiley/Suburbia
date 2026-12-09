@@ -5,7 +5,15 @@ import type { PostcodesService } from "../services/postcodes.service";
 
 const postcodeSchema = z.object({
   postcode: z.string().regex(/^\d{4}$/, "postcode must contain exactly four digits"),
-  name: z.array(z.string().max(100).refine((value) => value.trim().length > 0)).min(1).max(50)
+  name: z
+    .array(
+      z
+        .string()
+        .max(100)
+        .refine((value) => value.trim().length > 0),
+    )
+    .min(1)
+    .max(50),
 });
 
 export const MAX_RECORDS_PER_REQUEST = 500;
@@ -15,7 +23,10 @@ export const MAX_RECORDS_PER_REQUEST = 500;
  * Without a key, writes are allowed in local development but disabled on Vercel, where
  * the API is public and anyone could otherwise inject records.
  */
-export function writeDenial(req: Request, env: NodeJS.ProcessEnv = process.env): { status: number; error: string } | null {
+export function writeDenial(
+  req: Request,
+  env: NodeJS.ProcessEnv = process.env,
+): { status: number; error: string } | null {
   const key = env.SUBURBIA_WRITE_KEY ?? "";
   if (key) {
     const supplied = Buffer.from(req.get("x-write-key") ?? "");

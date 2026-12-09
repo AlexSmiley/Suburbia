@@ -3,7 +3,7 @@ import react from "@vitejs/plugin-react";
 
 const backend = {
   target: process.env.VITE_API_PROXY_TARGET ?? "http://localhost:3001",
-  changeOrigin: true
+  changeOrigin: true,
 };
 
 export default defineConfig({
@@ -14,7 +14,7 @@ export default defineConfig({
       "/health": backend,
       "/postcodes": backend,
       "^/(ACT|NSW|NT|QLD|SA|TAS|VIC|WA)$": backend,
-      "^/\\d{1,10}/\\d{1,10}$": backend
-    }
-  }
+      "^/\\d{1,10}/\\d{1,10}$": backend,
+    },
+  },
 });

@@ -30,14 +30,26 @@ describe("POST /postcodes write access", () => {
     process.env.SUBURBIA_WRITE_KEY = "a-long-random-write-key";
     const server = app();
     expect((await request(server).post("/postcodes").send(record)).status).toBe(401);
-    expect((await request(server).post("/postcodes").set("X-Write-Key", "wrong").send(record)).status).toBe(401);
-    expect((await request(server).post("/postcodes").set("X-Write-Key", "a-long-random-write-key").send(record)).status).toBe(200);
+    expect(
+      (await request(server).post("/postcodes").set("X-Write-Key", "wrong").send(record)).status,
+    ).toBe(401);
+    expect(
+      (
+        await request(server)
+          .post("/postcodes")
+          .set("X-Write-Key", "a-long-random-write-key")
+          .send(record)
+      ).status,
+    ).toBe(200);
   });
 
   it("rejects oversized submissions", async () => {
     delete process.env.VERCEL;
     delete process.env.SUBURBIA_WRITE_KEY;
-    const many = Array.from({ length: 501 }, (_, i) => ({ postcode: String(1000 + i), name: ["x"] }));
+    const many = Array.from({ length: 501 }, (_, i) => ({
+      postcode: String(1000 + i),
+      name: ["x"],
+    }));
     expect((await request(app()).post("/postcodes").send(many)).status).toBe(400);
     const longName = [{ postcode: "2000", name: ["x".repeat(101)] }];
     expect((await request(app()).post("/postcodes").send(longName)).status).toBe(400);
