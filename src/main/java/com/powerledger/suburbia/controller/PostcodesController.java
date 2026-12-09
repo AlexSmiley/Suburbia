@@ -2,35 +2,34 @@ package com.powerledger.suburbia.controller;
 
 import com.powerledger.suburbia.models.Postcode;
 import com.powerledger.suburbia.service.PostcodeService;
-import org.springframework.beans.factory.annotation.Autowired;
-
-import org.springframework.web.bind.annotation.*;
-
 import java.util.ArrayList;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.web.bind.annotation.*;
 
 @RestController
 @RequestMapping("/")
 public class PostcodesController {
 
-    @Autowired
-    protected PostcodeService postcodeService;
+  @Autowired protected PostcodeService postcodeService;
 
-    @PostMapping(value="/postcodes")
-    public ArrayList<Postcode> postAnArrayOfPostcodes(@RequestBody ArrayList<Postcode> postcode) {
-        return postcodeService.postPostCode(postcode);
-    }
+  @PostMapping(value = "/postcodes")
+  public ArrayList<Postcode> postAnArrayOfPostcodes(@RequestBody ArrayList<Postcode> postcode) {
+    return postcodeService.postPostCode(postcode);
+  }
 
-    @GetMapping("/{first}/{second}")
-    public String getSuburbNamesForGivenRange(@PathVariable("first") int first, @PathVariable("second") int second) {
-            return postcodeService.getNames(first, second);
-    }
+  @GetMapping("/{first}/{second}")
+  public String getSuburbNamesForGivenRange(
+      @PathVariable("first") int first, @PathVariable("second") int second) {
+    return postcodeService.getNames(first, second);
+  }
 
-    /**
-     * Get Postcodes And Suburb Names For A Given State
-     * Example: a given parameter on a get method can be WA for West Australia
-     * **/
-    @GetMapping("/{state}")
-    public ArrayList<Postcode> getPostcodesAndSuburbsForAGivenState(@PathVariable("state") String state) {
-        return postcodeService.getByState(state);
-    }
+  /**
+   * Get Postcodes And Suburb Names For A Given State Example: a given parameter on a get method can
+   * be WA for West Australia *
+   */
+  @GetMapping("/{state}")
+  public ArrayList<Postcode> getPostcodesAndSuburbsForAGivenState(
+      @PathVariable("state") String state) {
+    return postcodeService.getByState(state);
+  }
 }

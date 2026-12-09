@@ -57,22 +57,20 @@ export class PostcodesRepository {
   async getByRange(from: number, to: number): Promise<RangeResult> {
     const start = Math.max(from, 0);
     const end = Math.min(to, 9999);
-    const suburbs = start <= end
-      ? [...this.records.values()]
-          .filter((record) => {
-            const postcode = Number(record.postcode);
-            return postcode >= start && postcode <= end;
-          })
-          .flatMap((record) => record.name)
-      : [];
+    const suburbs =
+      start <= end
+        ? [...this.records.values()]
+            .filter((record) => {
+              const postcode = Number(record.postcode);
+              return postcode >= start && postcode <= end;
+            })
+            .flatMap((record) => record.name)
+        : [];
 
     const uniqueSorted = [...new Set(suburbs)].sort();
     return {
       "suburb names:": uniqueSorted,
-      "total chars": uniqueSorted.reduce(
-        (total, name) => total + name.replace(/ /g, "").length,
-        0
-      )
+      "total chars": uniqueSorted.reduce((total, name) => total + name.replace(/ /g, "").length, 0),
     };
   }
 

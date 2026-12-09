@@ -7,9 +7,9 @@ import type { StateData } from "../src/repositories/postcodes.repository";
 const fixtures: StateData = {
   NSW: [
     { postcode: "2000", name: ["Sydney", "The Rocks"] },
-    { postcode: "2001", name: ["Barangaroo", "Sydney"] }
+    { postcode: "2001", name: ["Barangaroo", "Sydney"] },
   ],
-  VIC: [{ postcode: "3000", name: ["Melbourne"] }]
+  VIC: [{ postcode: "3000", name: ["Melbourne"] }],
 };
 
 describe("Suburbia Node API with in-memory storage", () => {
@@ -28,18 +28,25 @@ describe("Suburbia Node API with in-memory storage", () => {
     const app = setup();
     const response = await request(app).get("/NSW");
     expect(response.status).toBe(200);
-    expect(response.body.map((item: { postcode: string }) => item.postcode)).toEqual(["2000", "2001"]);
+    expect(response.body.map((item: { postcode: string }) => item.postcode)).toEqual([
+      "2000",
+      "2001",
+    ]);
   });
 
   it("upserts records in memory and returns the full stored collection", async () => {
     const app = setup();
-    const response = await request(app).post("/postcodes").send([
-      { postcode: "2000", name: ["Sydney CBD"] },
-      { postcode: "4000", name: ["Brisbane"] }
-    ]);
+    const response = await request(app)
+      .post("/postcodes")
+      .send([
+        { postcode: "2000", name: ["Sydney CBD"] },
+        { postcode: "4000", name: ["Brisbane"] },
+      ]);
     expect(response.status).toBe(200);
     expect(response.body).toHaveLength(4);
-    expect(response.body.find((item: { postcode: string }) => item.postcode === "2000").name).toEqual(["Sydney CBD"]);
+    expect(
+      response.body.find((item: { postcode: string }) => item.postcode === "2000").name,
+    ).toEqual(["Sydney CBD"]);
   });
 
   it("deduplicates and sorts suburb names and excludes spaces from the character total", async () => {
@@ -66,9 +73,9 @@ describe("Suburbia Node API with in-memory storage", () => {
 
   it("rejects malformed postcode records", async () => {
     const app = setup();
-    const response = await request(app).post("/postcodes").send([
-      { postcode: "20", name: ["Sydney"] }
-    ]);
+    const response = await request(app)
+      .post("/postcodes")
+      .send([{ postcode: "20", name: ["Sydney"] }]);
     expect(response.status).toBe(400);
   });
 

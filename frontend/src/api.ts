@@ -16,8 +16,8 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     headers: {
       Accept: "application/json",
       ...(init?.body ? { "Content-Type": "application/json" } : {}),
-      ...init?.headers
-    }
+      ...init?.headers,
+    },
   });
 
   if (!response.ok) {
@@ -38,17 +38,15 @@ export const suburbiaApi = {
     return request<PostcodeRecord[]>("/postcodes", {
       method: "POST",
       body: JSON.stringify(records),
-      headers: writeKey ? { "X-Write-Key": writeKey } : undefined
+      headers: writeKey ? { "X-Write-Key": writeKey } : undefined,
     });
-  }
+  },
 };
 
 export function parseRangeResult(raw: unknown): RangeResult {
   const parsed = (typeof raw === "string" ? JSON.parse(raw) : raw) as Record<string, unknown>;
   const suburbsValue = parsed["suburb names:"] ?? parsed["suburb names"] ?? [];
-  const suburbs = Array.isArray(suburbsValue)
-    ? suburbsValue.map(String)
-    : [];
+  const suburbs = Array.isArray(suburbsValue) ? suburbsValue.map(String) : [];
   const total = Number(parsed["total chars"] ?? parsed["total characters"] ?? 0);
   return { suburbs, totalCharacters: Number.isFinite(total) ? total : 0 };
 }
