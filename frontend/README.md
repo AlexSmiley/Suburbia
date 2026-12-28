@@ -5,9 +5,10 @@ A responsive React + TypeScript web client for the Suburbia REST API.
 ## Features
 
 - Browse postcode and suburb records by Australian state or territory.
+- See every postcode on one spectrum, where a bar's height is the number of suburbs, and select a bar to open its state.
 - Filter state results by suburb name or postcode.
-- Search a postcode interval and display the alphabetically sorted suburbs and character total returned by the API.
-- Submit postcode records with one or more suburb names, separated by newline, comma, or semicolon.
+- Drag across the spectrum, or type two postcodes, to search an interval and display the alphabetically sorted suburbs and character total returned by the API.
+- Submit postcode records with one or more suburb names, separated by newline, comma, or semicolon, after seeing which names the postcode already has.
 
 ## Requirements
 
