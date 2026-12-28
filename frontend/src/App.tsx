@@ -1,38 +1,101 @@
-import { FormEvent, useEffect, useMemo, useState } from "react";
-import { parseRangeResult, PostcodeRecord, suburbiaApi } from "./api";
+import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { parseRangeResult, suburbiaApi } from "./api";
+import Spectrum, { type Directory } from "./Spectrum";
 
 const STATES = [
-  { code: "ACT", name: "Australian Capital Territory" },
   { code: "NSW", name: "New South Wales" },
-  { code: "NT", name: "Northern Territory" },
+  { code: "VIC", name: "Victoria" },
+  { code: "WA", name: "Western Australia" },
   { code: "QLD", name: "Queensland" },
   { code: "SA", name: "South Australia" },
   { code: "TAS", name: "Tasmania" },
-  { code: "VIC", name: "Victoria" },
-  { code: "WA", name: "Western Australia" },
+  { code: "ACT", name: "Australian Capital Territory" },
+  { code: "NT", name: "Northern Territory" },
 ];
 
-type Tab = "state" | "range" | "add";
+const TABS = [
+  { id: "state", label: "States", title: "Explore suburbs" },
+  { id: "range", label: "Range", title: "Search postcode range" },
+  { id: "add", label: "Add", title: "Add suburbs" },
+] as const;
+type Tab = (typeof TABS)[number]["id"];
+
+const message = (error: unknown, fallback: string) =>
+  error instanceof TypeError
+    ? "Can't reach the server. Check your connection and try again."
+    : error instanceof Error
+      ? error.message
+      : fallback;
+const digits = (value: string) => value.replace(/\D/g, "");
+const four = (code: number) => String(code).padStart(4, "0");
+
+/** Hyprland-style focus: the tile under the pointer or keyboard wears the gradient border. */
+function focusTile(event: Event) {
+  const tile = event.target instanceof Element && event.target.closest(".tile");
+  if (!tile) return;
+  document.querySelectorAll(".tile.on").forEach((other) => other.classList.remove("on"));
+  tile.classList.add("on");
+}
 
 function App() {
   const [tab, setTab] = useState<Tab>("state");
   const [state, setState] = useState("NSW");
-  const [records, setRecords] = useState<PostcodeRecord[]>([]);
+  const [directory, setDirectory] = useState<Directory>({});
+  const [failed, setFailed] = useState<Record<string, string>>({});
+  const [search, setSearch] = useState("");
   const [from, setFrom] = useState("2000");
   const [to, setTo] = useState("2010");
-  const [rangeSuburbs, setRangeSuburbs] = useState<string[]>([]);
-  const [totalCharacters, setTotalCharacters] = useState<number | null>(null);
+  const [result, setResult] = useState<{
+    from: string;
+    to: string;
+    suburbs: string[];
+    totalCharacters: number;
+  } | null>(null);
   const [postcode, setPostcode] = useState("");
   const [suburbNames, setSuburbNames] = useState("");
   const [writeKey, setWriteKey] = useState(() => sessionStorage.getItem("suburbiaWriteKey") ?? "");
-  const [search, setSearch] = useState("");
-  const [loading, setLoading] = useState(false);
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
-  const filteredRecords = useMemo(() => {
+  const loadStates = useCallback((codes: string[]) => {
+    setFailed((current) =>
+      Object.fromEntries(Object.entries(current).filter(([code]) => !codes.includes(code))),
+    );
+    for (const code of codes) {
+      suburbiaApi
+        .byState(code)
+        .then((records) => setDirectory((current) => ({ ...current, [code]: records })))
+        .catch((err: unknown) =>
+          setFailed((current) => ({
+            ...current,
+            [code]: message(err, "This state could not be loaded."),
+          })),
+        );
+    }
+  }, []);
+
+  useEffect(() => loadStates(STATES.map((item) => item.code)), [loadStates]);
+
+  useEffect(() => {
+    document.addEventListener("pointerover", focusTile);
+    document.addEventListener("focusin", focusTile);
+    return () => {
+      document.removeEventListener("pointerover", focusTile);
+      document.removeEventListener("focusin", focusTile);
+    };
+  }, []);
+
+  function changeTab(next: Tab) {
+    setTab(next);
+    setError("");
+    setNotice("");
+  }
+
+  const records = directory[state];
+  const filtered = useMemo(() => {
     const query = search.trim().toLowerCase();
-    if (!query) return records;
+    if (!records || !query) return records ?? [];
     return records.filter(
       (record) =>
         record.postcode.includes(query) ||
@@ -40,45 +103,48 @@ function App() {
     );
   }, [records, search]);
 
-  useEffect(() => {
-    if (tab !== "state") return;
-    let active = true;
-    setLoading(true);
-    setError("");
-    suburbiaApi
-      .byState(state)
-      .then((data) => {
-        if (active) setRecords(data);
-      })
-      .catch((err: Error) => {
-        if (active) setError(err.message);
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-    return () => {
-      active = false;
+  const totals = useMemo(() => {
+    const all = Object.values(directory).flat();
+    return {
+      postcodes: new Set(all.map((record) => record.postcode)).size,
+      suburbs: all.reduce((sum, record) => sum + record.name.length, 0),
     };
-  }, [state, tab]);
+  }, [directory]);
+  const largest = Math.max(1, ...Object.values(directory).map((list) => list.length));
+
+  const range = useMemo<[number, number]>(() => {
+    const ready = from.length === 4 && to.length === 4;
+    return ready ? [Number(from), Number(to)] : [0, -1];
+  }, [from, to]);
+
+  const existing = useMemo(
+    () =>
+      postcode.length === 4
+        ? Object.values(directory)
+            .flat()
+            .find((record) => record.postcode === postcode)
+        : undefined,
+    [directory, postcode],
+  );
+  const point = useMemo<[number, number]>(
+    () => (postcode.length === 4 ? [Number(postcode), Number(postcode)] : [0, -1]),
+    [postcode],
+  );
 
   async function submitRange(event: FormEvent) {
     event.preventDefault();
-    if (!/^\d{4}$/.test(from) || !/^\d{4}$/.test(to)) {
+    if (from.length !== 4 || to.length !== 4) {
       setError("Enter both postcodes as four digits.");
       return;
     }
-    setLoading(true);
+    setBusy(true);
     setError("");
-    setNotice("");
     try {
-      const raw = await suburbiaApi.byPostcodeRange(from, to);
-      const result = parseRangeResult(raw);
-      setRangeSuburbs(result.suburbs);
-      setTotalCharacters(result.totalCharacters);
+      setResult({ from, to, ...parseRangeResult(await suburbiaApi.byPostcodeRange(from, to)) });
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Unable to search this range.");
+      setError(message(err, "Unable to search this range."));
     } finally {
-      setLoading(false);
+      setBusy(false);
     }
   }
 
@@ -88,352 +154,329 @@ function App() {
       .split(/[\n,;]/)
       .map((name) => name.trim())
       .filter(Boolean);
-    if (!/^\d{4}$/.test(postcode) || names.length === 0) {
+    if (postcode.length !== 4 || names.length === 0) {
       setError("Enter a four-digit postcode and at least one suburb name.");
       return;
     }
-    setLoading(true);
+    setBusy(true);
     setError("");
     setNotice("");
     try {
       sessionStorage.setItem("suburbiaWriteKey", writeKey);
       const saved = await suburbiaApi.save([{ postcode, name: names }], writeKey);
-      setNotice(`Record submitted. The API returned ${saved.length} postcode records.`);
+      setNotice(`Saved ${postcode}. The directory now holds ${saved.length} postcodes.`);
       setPostcode("");
       setSuburbNames("");
+      loadStates(STATES.map((item) => item.code));
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Unable to save the record.");
+      setError(message(err, "Unable to save the record."));
     } finally {
-      setLoading(false);
+      setBusy(false);
     }
   }
 
-  function changeTab(next: Tab) {
-    setTab(next);
-    setError("");
-    setNotice("");
-  }
+  const alerts = (
+    <>
+      {error && (
+        <div className="alert error" role="alert">
+          <span>{error}</span>
+          <button className="btn" onClick={() => setError("")}>
+            Dismiss
+          </button>
+        </div>
+      )}
+      {notice && (
+        <div className="alert" role="status">
+          <span>{notice}</span>
+          <button className="btn" onClick={() => setNotice("")}>
+            Dismiss
+          </button>
+        </div>
+      )}
+    </>
+  );
 
   return (
-    <div className="app-shell">
-      <aside className="sidebar">
-        <a className="brand" href="#" aria-label="Suburbia home">
-          <span className="brand-mark">S</span>
-          <span>
-            suburbia<span className="brand-period">.</span>
-          </span>
-        </a>
-        <div className="side-label">WORKSPACE</div>
-        <nav className="side-nav" aria-label="Main navigation">
-          <button
-            className={tab === "state" ? "nav-item active" : "nav-item"}
-            onClick={() => changeTab("state")}
-          >
-            <span>▦</span> State explorer
-          </button>
-          <button
-            className={tab === "range" ? "nav-item active" : "nav-item"}
-            onClick={() => changeTab("range")}
-          >
-            <span>⌕</span> Postcode range
-          </button>
-          <button
-            className={tab === "add" ? "nav-item active" : "nav-item"}
-            onClick={() => changeTab("add")}
-          >
-            <span>＋</span> Add suburbs
-          </button>
+    <>
+      <header className="tile bar">
+        <span className="name">Suburbia</span>
+        <nav aria-label="Main navigation">
+          {TABS.map((item) => (
+            <button
+              key={item.id}
+              className="workspace"
+              aria-current={tab === item.id ? "page" : undefined}
+              onClick={() => changeTab(item.id)}
+            >
+              {item.label}
+            </button>
+          ))}
         </nav>
-        <div className="sidebar-bottom">
-          <div className="api-indicator">
-            <span className="pulse" /> API workspace
-          </div>
-          <p>Australian postcode data, made easy to explore.</p>
-          <span className="version">SUBURBIA · WEB CLIENT</span>
-        </div>
-      </aside>
+      </header>
 
-      <main className="main-area">
-        <header className="topbar">
-          <div className="breadcrumb">
-            Workspace <span>/</span>{" "}
-            {tab === "state"
-              ? "State explorer"
-              : tab === "range"
-                ? "Postcode range"
-                : "Add suburbs"}
-          </div>
-          <div className="topbar-right">
-            <span className="australia-dot" /> Australian postcode directory
-          </div>
-        </header>
-
-        <section className="content">
-          <div className="page-heading">
-            <div>
-              <div className="eyebrow">AUSTRALIA · SUBURB DIRECTORY</div>
-              <h1>
-                {tab === "state"
-                  ? "Explore suburbs"
-                  : tab === "range"
-                    ? "Search postcode range"
-                    : "Add suburb records"}
-              </h1>
-              <p>
-                {tab === "state"
-                  ? "Browse postcode and suburb data by state or territory."
-                  : tab === "range"
-                    ? "Find every suburb covered by a postcode interval."
-                    : "Send new postcode and suburb records to the Suburbia API."}
-              </p>
-            </div>
-            <div className="heading-decoration">
-              AU<span>↗</span>
-            </div>
-          </div>
-
-          {error && (
-            <div className="alert error" role="alert">
-              <strong>Something went wrong</strong>
-              <span>{error}</span>
-              <button onClick={() => setError("")} aria-label="Dismiss error">
-                ×
-              </button>
-            </div>
-          )}
-          {notice && (
-            <div className="alert success" role="status">
-              <strong>Request complete</strong>
-              <span>{notice}</span>
-              <button onClick={() => setNotice("")} aria-label="Dismiss message">
-                ×
-              </button>
-            </div>
-          )}
-
-          {tab === "state" && (
-            <>
-              <div className="section-row">
-                <div>
-                  <h2>Choose a state or territory</h2>
-                  <p className="section-caption">Select a region to load its postcode directory.</p>
-                </div>
-                <span className="count-pill">08 REGIONS</span>
+      <main>
+        <section className="tile stage">
+          <div className="plate">
+            <h1>{TABS.find((item) => item.id === tab)!.title}</h1>
+            <dl className="facts">
+              <div>
+                <dt>Postcodes</dt>
+                <dd>{totals.postcodes.toLocaleString("en")}</dd>
               </div>
-              <div className="state-grid">
-                {STATES.map((item) => (
+              <div>
+                <dt>Suburb names</dt>
+                <dd>{totals.suburbs.toLocaleString("en")}</dd>
+              </div>
+            </dl>
+          </div>
+          {tab === "state" && (
+            <Spectrum
+              directory={directory}
+              selected={state}
+              onPick={(code) => {
+                setState(code);
+                setSearch("");
+              }}
+            />
+          )}
+          {tab === "range" && (
+            <Spectrum
+              directory={directory}
+              range={range}
+              onRange={(low, high) => {
+                setFrom(four(low));
+                setTo(four(high));
+              }}
+            />
+          )}
+          {tab === "add" && <Spectrum directory={directory} range={point} />}
+        </section>
+
+        {tab === "state" && (
+          <div className="columns">
+            <section className="tile pad">
+              <h2>States and territories</h2>
+              {STATES.map((item) => {
+                const list = directory[item.code];
+                return (
                   <button
                     key={item.code}
+                    className="state"
+                    aria-pressed={state === item.code}
                     onClick={() => {
                       setState(item.code);
                       setSearch("");
                     }}
-                    className={state === item.code ? "state-card selected" : "state-card"}
                   >
-                    <span className="state-code">{item.code}</span>
+                    <strong>{item.code}</strong>
                     <span className="state-name">{item.name}</span>
-                    <span className="state-arrow">↗</span>
+                    <span
+                      className="ticks"
+                      style={{
+                        backgroundSize: `${((list?.length ?? 0) / largest) * 100}% 100%, 100% 100%`,
+                      }}
+                    />
+                    <span className="num">
+                      {list ? list.length : failed[item.code] ? "Failed" : "…"}
+                    </span>
                   </button>
-                ))}
-              </div>
-              <div className="section-row results-heading">
-                <div>
-                  <h2>{STATES.find((item) => item.code === state)?.name}</h2>
-                  <p className="section-caption">Postcodes and suburbs returned by the API.</p>
-                </div>
-                <span className="count-pill">{records.length} RECORDS</span>
-              </div>
-              <div className="toolbar">
-                <label className="search-box">
-                  <span>⌕</span>
-                  <input
-                    value={search}
-                    onChange={(event) => setSearch(event.target.value)}
-                    placeholder="Filter by suburb or postcode..."
-                  />
-                </label>
-                <span className="muted">{filteredRecords.length} results</span>
-              </div>
-              <div className="table-wrap">
-                <table>
-                  <thead>
-                    <tr>
-                      <th>POSTCODE</th>
-                      <th>SUBURB NAMES</th>
-                      <th>SUBURBS</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {loading ? (
-                      <tr>
-                        <td colSpan={3} className="empty-state">
-                          Loading postcode data…
-                        </td>
-                      </tr>
-                    ) : filteredRecords.length ? (
-                      filteredRecords.map((record) => (
-                        <tr key={record.postcode}>
-                          <td>
-                            <span className="postcode-tag">{record.postcode}</span>
-                          </td>
-                          <td>{record.name.join(", ")}</td>
-                          <td>
-                            <span className="suburb-count">{record.name.length}</span>
-                          </td>
-                        </tr>
-                      ))
-                    ) : (
-                      <tr>
-                        <td colSpan={3} className="empty-state">
-                          {error ? "Data could not be loaded." : "No matching records found."}
-                        </td>
-                      </tr>
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            </>
-          )}
+                );
+              })}
+            </section>
 
-          {tab === "range" && (
-            <>
-              <div className="feature-card">
-                <div className="feature-icon">⌕</div>
-                <div>
-                  <h2>Find suburbs by postcode</h2>
-                  <p>
-                    Enter a four-digit starting and ending postcode. Results are returned
-                    alphabetically by the API.
-                  </p>
-                </div>
+            <section className="tile pad">
+              <div className="heading">
+                <h2>{STATES.find((item) => item.code === state)?.name}</h2>
+                <span className="muted num">
+                  {filtered.length} {filtered.length === 1 ? "postcode" : "postcodes"}
+                </span>
               </div>
-              <form className="form-card" onSubmit={submitRange}>
-                <div className="form-grid">
+              <input
+                type="search"
+                aria-label="Filter by suburb or postcode"
+                placeholder="Filter by suburb or postcode"
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+              />
+              {failed[state] && !records ? (
+                <div className="alert error" role="alert">
+                  <span>{failed[state]}</span>
+                  <button className="btn" onClick={() => loadStates([state])}>
+                    Try again
+                  </button>
+                </div>
+              ) : !records ? (
+                <p className="muted">Loading postcodes…</p>
+              ) : filtered.length === 0 ? (
+                <p className="muted">
+                  Nothing in {state} matches “{search.trim()}”.
+                </p>
+              ) : (
+                <div className="scroller" tabIndex={0} role="region" aria-label="Postcodes">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th scope="col">Postcode</th>
+                        <th scope="col">Suburbs</th>
+                        <th scope="col" className="num">
+                          Count
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {filtered.map((record) => (
+                        <tr key={record.postcode}>
+                          <td className="code">{record.postcode}</td>
+                          <td>{record.name.join(", ")}</td>
+                          <td className="num muted">{record.name.length}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </section>
+          </div>
+        )}
+
+        {tab === "range" && (
+          <div className="columns">
+            <section className="tile pad">
+              <h2>Range</h2>
+              {alerts}
+              <form onSubmit={submitRange}>
+                <div className="pair">
                   <label>
-                    FROM POSTCODE
+                    From
                     <input
+                      className="big"
                       inputMode="numeric"
                       maxLength={4}
                       value={from}
-                      onChange={(e) => setFrom(e.target.value.replace(/\D/g, ""))}
+                      onChange={(event) => setFrom(digits(event.target.value))}
                       placeholder="2000"
                     />
                   </label>
-                  <div className="range-separator">TO</div>
                   <label>
-                    TO POSTCODE
+                    To
                     <input
+                      className="big"
                       inputMode="numeric"
                       maxLength={4}
                       value={to}
-                      onChange={(e) => setTo(e.target.value.replace(/\D/g, ""))}
+                      onChange={(event) => setTo(digits(event.target.value))}
                       placeholder="2010"
                     />
                   </label>
                 </div>
-                <button className="primary-button" disabled={loading} type="submit">
-                  {loading ? "Searching…" : "Search postcode range"} <span>↗</span>
+                <button className="btn main" disabled={busy} type="submit">
+                  {busy ? "Searching…" : "Search range"}
                 </button>
               </form>
-              {totalCharacters !== null && (
-                <div className="range-results">
-                  <div className="metrics">
-                    <div className="metric-card">
-                      <span>SUBURBS FOUND</span>
-                      <strong>{rangeSuburbs.length}</strong>
+            </section>
+            <section className="tile pad">
+              <h2>Matching suburbs</h2>
+              {!result ? (
+                <p className="muted">
+                  Drag across the bars above or type two postcodes, then search.
+                </p>
+              ) : (
+                <>
+                  <dl className="facts wide">
+                    <div>
+                      <dt>Range</dt>
+                      <dd>
+                        {result.from} to {result.to}
+                      </dd>
                     </div>
-                    <div className="metric-card">
-                      <span>TOTAL CHARACTERS</span>
-                      <strong>{totalCharacters.toLocaleString()}</strong>
+                    <div>
+                      <dt>Suburbs</dt>
+                      <dd>{result.suburbs.length.toLocaleString("en")}</dd>
                     </div>
-                    <div className="metric-card">
-                      <span>POSTCODE RANGE</span>
-                      <strong>
-                        {from}–{to}
-                      </strong>
+                    <div>
+                      <dt>Characters in names</dt>
+                      <dd>{result.totalCharacters.toLocaleString("en")}</dd>
                     </div>
-                  </div>
-                  <div className="results-panel">
-                    <div className="panel-heading">
-                      <div>
-                        <h2>Matching suburbs</h2>
-                        <p className="section-caption">Alphabetically sorted results</p>
-                      </div>
-                      <span className="count-pill">{rangeSuburbs.length} SUBURBS</span>
-                    </div>
-                    {rangeSuburbs.length ? (
-                      <div className="suburb-chips">
-                        {rangeSuburbs.map((name, index) => (
-                          <span key={name + index}>{name}</span>
-                        ))}
-                      </div>
-                    ) : (
-                      <p className="empty-state">No suburbs found in this postcode range.</p>
-                    )}
-                  </div>
-                </div>
+                  </dl>
+                  {result.suburbs.length ? (
+                    <ul className="names scroller" tabIndex={0}>
+                      {result.suburbs.map((name, index) => (
+                        <li key={name + index}>{name}</li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="muted">No suburbs in this range. Try a wider one.</p>
+                  )}
+                </>
               )}
-            </>
-          )}
+            </section>
+          </div>
+        )}
 
-          {tab === "add" && (
-            <>
-              <div className="feature-card">
-                <div className="feature-icon">＋</div>
-                <div>
-                  <h2>Submit postcode data</h2>
-                  <p>
-                    The API validates four-digit postcodes and requires at least one non-empty
-                    suburb name for each record.
-                  </p>
-                </div>
-              </div>
-              <form className="form-card add-form" onSubmit={submitRecords}>
+        {tab === "add" && (
+          <div className="columns">
+            <section className="tile pad">
+              <h2>New record</h2>
+              {alerts}
+              <form onSubmit={submitRecords}>
                 <label>
-                  POSTCODE
+                  Postcode
                   <input
+                    className="big"
                     inputMode="numeric"
                     maxLength={4}
                     value={postcode}
-                    onChange={(e) => setPostcode(e.target.value.replace(/\D/g, ""))}
-                    placeholder="e.g. 2000"
+                    onChange={(event) => setPostcode(digits(event.target.value))}
+                    placeholder="2000"
                   />
                 </label>
                 <label>
-                  SUBURB NAMES
+                  Suburb names, one per line
                   <textarea
                     rows={5}
                     value={suburbNames}
-                    onChange={(e) => setSuburbNames(e.target.value)}
+                    onChange={(event) => setSuburbNames(event.target.value)}
                     placeholder={"Sydney\nBarangaroo\nDawes Point"}
                   />
                 </label>
-                <p className="field-hint">
-                  Separate multiple suburb names with a new line, comma or semicolon.
-                </p>
                 <label>
-                  WRITE KEY
+                  Write key
                   <input
                     type="password"
                     autoComplete="off"
                     value={writeKey}
-                    onChange={(e) => setWriteKey(e.target.value.trim())}
-                    placeholder="Only needed when the API sets SUBURBIA_WRITE_KEY"
+                    onChange={(event) => setWriteKey(event.target.value.trim())}
+                    placeholder="Only if this server requires one"
                   />
                 </label>
-                <button className="primary-button" disabled={loading} type="submit">
-                  {loading ? "Submitting…" : "Submit to API"} <span>↗</span>
+                <button className="btn main" disabled={busy} type="submit">
+                  {busy ? "Saving…" : "Save suburbs"}
                 </button>
               </form>
-            </>
-          )}
-          <footer className="footer">
-            <span>SUBURBIA WEB CLIENT</span>
-            <span>Powered by the Suburbia REST API</span>
-          </footer>
-        </section>
+            </section>
+            <section className="tile pad">
+              <h2>Already at this postcode</h2>
+              {existing ? (
+                <>
+                  <p className="note">Saving replaces these names for {postcode}.</p>
+                  <ul className="names">
+                    {existing.name.map((name) => (
+                      <li key={name}>{name}</li>
+                    ))}
+                  </ul>
+                </>
+              ) : (
+                <p className="muted">
+                  {postcode.length === 4
+                    ? `No state lists ${postcode} yet.`
+                    : "Enter a postcode to see which suburbs it already has."}
+                </p>
+              )}
+            </section>
+          </div>
+        )}
       </main>
-    </div>
+    </>
   );
 }
 

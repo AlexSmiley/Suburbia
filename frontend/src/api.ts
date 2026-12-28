@@ -10,6 +10,17 @@ export interface RangeResult {
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL ?? "").replace(/\/$/, "");
 
+/** The API reports problems as {"error": "..."}; show that sentence rather than the raw JSON. */
+function readError(body: string, status: number): string {
+  try {
+    const parsed = JSON.parse(body) as { error?: unknown };
+    if (typeof parsed.error === "string") return parsed.error;
+  } catch {
+    // Not JSON, for example a proxy's error page.
+  }
+  return `The request failed (${status}). Try again.`;
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`${API_BASE}${path}`, {
     ...init,
@@ -21,8 +32,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   });
 
   if (!response.ok) {
-    const message = await response.text();
-    throw new Error(message || `Request failed (${response.status})`);
+    throw new Error(readError(await response.text(), response.status));
   }
   return response.json() as Promise<T>;
 }
